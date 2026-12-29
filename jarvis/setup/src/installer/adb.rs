@@ -32,7 +32,17 @@ pub async fn prepare() -> Result<PathBuf, String> {
     // found in PATH or an installed Android SDK. Fall back to installed ADB
     // only if the download fails.
     match download(&cache).await {
-        Ok(path) => Ok(path),
+        Ok(path) if is_supported_adb(&path).await => Ok(path),
+        Ok(_) => {
+            let _ = fs::remove_dir_all(&cache);
+            let download_error = "Скачанный ADB не запускается на этой версии Windows. Нужен совместимый 32-битный ADB.".to_string();
+            for path in installed_candidates() {
+                if is_supported_adb(&path).await {
+                    return Ok(path);
+                }
+            }
+            Err(download_error)
+        }
         Err(download_error) => {
             for path in installed_candidates() {
                 if is_supported_adb(&path).await {
@@ -173,9 +183,13 @@ async fn download(cache: &Path) -> Result<PathBuf, String> {
     } else {
         return Err("Установите ADB версии 1.0.40 или новее для вашей системы и добавьте его в PATH".into());
     };
-    // Google Platform-Tools 34.0.4 is the last known Windows release that
-    // runs on Windows 7. Newer ADB builds call APIs unavailable on Win7.
-    let url = if cfg!(windows) {
+    // Google stopped shipping a 32-bit Windows Platform-Tools package.
+    // The pinned openatx 1.0.41 archive contains a native win32 adb.exe;
+    // pin the repository commit so the installer never follows a moving branch.
+    // For 64-bit Windows, use Google's last known Win7-compatible release.
+    let url = if cfg!(all(windows, target_arch = "x86")) {
+        "https://raw.githubusercontent.com/openatx/adb-binaries/1f885c143d1cca2ec7bae9796dbbae34c7c75a08/1.0.41/adb-win32-1.0.41.zip".to_string()
+    } else if cfg!(windows) {
         "https://dl.google.com/android/repository/platform-tools_r34.0.4-windows.zip".to_string()
     } else {
         format!("https://dl.google.com/android/repository/platform-tools-latest-{platform}.zip")
@@ -203,7 +217,12 @@ fn install(cache: &Path, bytes: &[u8]) -> Result<PathBuf, String> {
     let scratch = Scratch(staged);
     let mut zip = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|error| error.to_string())?;
     for name in BINARIES.iter().copied().chain(["NOTICE.txt"]) {
-        let mut entry = match zip.by_name(&format!("platform-tools/{name}")) {
+        let archive_name = if cfg!(all(windows, target_arch = "x86")) {
+            name.to_string()
+        } else {
+            format!("platform-tools/{name}")
+        };
+        let mut entry = match zip.by_name(&archive_name) {
             Ok(entry) => entry,
             Err(zip::result::ZipError::FileNotFound) if name == "NOTICE.txt" => continue,
             Err(error) => {
