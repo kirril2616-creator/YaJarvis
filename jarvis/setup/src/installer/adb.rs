@@ -165,8 +165,13 @@ async fn download(cache: &Path) -> Result<PathBuf, String> {
     } else {
         return Err("Установите ADB версии 1.0.40 или новее для вашей системы и добавьте его в PATH".into());
     };
-    let url =
-        format!("https://dl.google.com/android/repository/platform-tools-latest-{platform}.zip");
+    // Google Platform-Tools 34.0.4 is the last known Windows release that
+    // runs on Windows 7. Newer ADB builds call APIs unavailable on Win7.
+    let url = if cfg!(windows) {
+        "https://dl.google.com/android/repository/platform-tools_r34.0.4-windows.zip".to_string()
+    } else {
+        format!("https://dl.google.com/android/repository/platform-tools-latest-{platform}.zip")
+    };
     let bytes = fetch::download(&fetch::client(reqwest::redirect::Policy::none())?, &url, MAX_ARCHIVE, Duration::from_secs(3), |_, _| {})
         .await
         .map_err(|failure| match failure {
