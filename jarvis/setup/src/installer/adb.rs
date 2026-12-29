@@ -19,11 +19,6 @@ pub async fn prepare() -> Result<PathBuf, String> {
     if let Some(path) = env::var_os("JARVIS_ADB").filter(|value| !value.is_empty()) {
         return resolve_override(path.into());
     }
-    for path in installed_candidates() {
-        if is_supported_adb(&path).await {
-            return Ok(path);
-        }
-    }
     let cache =
         cache_dir().ok_or("Не удалось найти папку пользователя для Android Platform Tools")?;
     if complete(&cache) {
@@ -33,7 +28,20 @@ pub async fn prepare() -> Result<PathBuf, String> {
         }
         let _ = fs::remove_dir_all(&cache);
     }
-    download(&cache).await
+    // On Windows, prefer the pinned Win7-compatible download over any ADB
+    // found in PATH or an installed Android SDK. Fall back to installed ADB
+    // only if the download fails.
+    match download(&cache).await {
+        Ok(path) => Ok(path),
+        Err(download_error) => {
+            for path in installed_candidates() {
+                if is_supported_adb(&path).await {
+                    return Ok(path);
+                }
+            }
+            Err(download_error)
+        }
+    }
 }
 
 fn resolve_override(path: PathBuf) -> Result<PathBuf, String> {
