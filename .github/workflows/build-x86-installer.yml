@@ -1,4 +1,4 @@
-name: Build YaJarvis x86 Windows installer
+name: Build YaJarvis x86 Windows 7 installer
 
 on:
   workflow_dispatch:
@@ -7,7 +7,7 @@ permissions:
   contents: read
 
 jobs:
-  build-x86:
+  build-x86-win7:
     runs-on: windows-latest
     steps:
       - name: Checkout source
@@ -25,27 +25,27 @@ jobs:
       - name: Build installer UI
         run: npm run build:installer
 
-      - name: Install Rust x86 target
+      - name: Install nightly Rust with source
         shell: pwsh
         run: |
-          rustup update stable
-          rustup target add i686-pc-windows-msvc
+          rustup toolchain install nightly --profile minimal --component rust-src
+          rustup default nightly
 
-      - name: Compile 32-bit installer
+      - name: Compile 32-bit Windows 7 installer
         shell: bash
         env:
-          JARVIS_VERSION: x86-test
+          JARVIS_VERSION: x86-win7-test
           JARVIS_REPO: ${{ github.repository }}
         run: |
           cd jarvis
-          cargo build --locked --release --target i686-pc-windows-msvc -p jarvis-setup
+          cargo +nightly build -Z build-std=std,panic_abort --locked --release --target i686-win7-windows-msvc -p jarvis-setup
           mkdir -p ../build/setup
-          cp target/i686-pc-windows-msvc/release/jarvis-setup.exe ../build/setup/JarvisSetup-windows-ia32.exe
+          cp target/i686-win7-windows-msvc/release/jarvis-setup.exe ../build/setup/JarvisSetup-windows-ia32-win7.exe
 
-      - name: Upload x86 installer
+      - name: Upload x86 Windows 7 installer
         uses: actions/upload-artifact@v4
         with:
-          name: JarvisSetup-windows-ia32
-          path: build/setup/JarvisSetup-windows-ia32.exe
+          name: JarvisSetup-windows-ia32-win7
+          path: build/setup/JarvisSetup-windows-ia32-win7.exe
           if-no-files-found: error
           retention-days: 14
