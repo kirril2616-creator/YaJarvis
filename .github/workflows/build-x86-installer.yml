@@ -1,0 +1,51 @@
+name: Build YaJarvis x86 Windows installer
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-x86:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install JavaScript dependencies
+        run: npm ci
+
+      - name: Build installer UI
+        run: npm run build:installer
+
+      - name: Install Rust x86 target
+        shell: pwsh
+        run: |
+          rustup update stable
+          rustup target add i686-pc-windows-msvc
+
+      - name: Compile 32-bit installer
+        shell: bash
+        env:
+          JARVIS_VERSION: x86-test
+          JARVIS_REPO: ${{ github.repository }}
+        run: |
+          cd jarvis
+          cargo build --locked --release --target i686-pc-windows-msvc -p jarvis-setup
+          mkdir -p ../build/setup
+          cp target/i686-pc-windows-msvc/release/jarvis-setup.exe ../build/setup/JarvisSetup-windows-ia32.exe
+
+      - name: Upload x86 installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: JarvisSetup-windows-ia32
+          path: build/setup/JarvisSetup-windows-ia32.exe
+          if-no-files-found: error
+          retention-days: 14
